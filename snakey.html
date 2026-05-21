@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+
+<html lang="en">
+    <head>
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
+        <link href="styles.css" rel="stylesheet">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>My Homepage</title>
+		<style>
+			#snakey-container {
+				height: 80vh;
+				width: 80vh;
+				margin: auto;
+			}
+			.snakey-container-paused {
+				opacity: 50%;
+			}
+			.snakey-class-block {
+				background-color: #e3e3e3;
+				border: solid white 3px;
+			}
+			.snakey-class-snake {
+				background-color: green;
+				border: solid white 1.7px;
+			}
+			.snakey-class-food {
+				background-color: brown;
+				border: solid white 1.7px;
+			}
+			.snakey-score-contaier {
+				height: 1vh;
+				width: 1vh;
+			}
+			@media screen and (max-width: 600px) {
+				#snakey-container {
+					width: 95vw;
+					height: 95vw;
+				}
+			}
+		</style>
+    </head>
+    <body>
+        <nav class="navbar navbar-expand-lg bg-body-tertiary">
+          <div class="container-fluid">
+            <a class="navbar-brand" id="current-page">Snakey</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+              <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+              <ul class="navbar-nav">
+                <li class="nav-item mx-2">
+                  <a class="nav-link" href="index.html">home</a>
+                </li>
+                <li class="nav-item mx-2">
+                  <a class="nav-link" href="snakey.html">snakey</a>
+                </li>
+                <li class="nav-item mx-2">
+                  <a class="nav-link" href="uuidotd.html">uuid of the day</a>
+                </li>
+                <li class="nav-item mx-2">
+                  <a class="nav-link" href="contact.html" >contact</a>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </nav>
+
+		<main>
+            <h1 class="my-3 py-2">snakey 🐍</h1>
+			<div id="snakey-instructions-container">
+				<p>use 'p' to toggle pause, WASD to move</p>
+			</div>
+			<div id="snakey-score-container" class="snakey-score-container">
+				<p>score: 0</p>
+			</div>
+			<div id="snakey-container" class="snakey-container-paused">
+			</div>
+		</main>
+
+		<script>
+			// TODO: fix death state (remove alert(), show death screen, stop execution)
+			// TODO: add restart capability, disallow going in reverse (so snakey can't run into itself)
+			// TODO: remove most console logging
+			// TODO: find a better tick sound, more snakey and in-line with the eat sound
+			// game variables
+			var containerSize = 80;
+			var blockAmountRoot = 20; //20 is ideal value
+			var blockSize = containerSize / blockAmountRoot;
+			var blockWallAmount = blockAmountRoot + 2;
+
+			var container = document.getElementById('snakey-container');
+			var instructions_container = document.getElementById('snakey-instructions-container');
+			var score_element = document.querySelector('#snakey-score-container p');
+			container.style.display = 'grid';
+			container.style.gridTemplateColumns = `repeat(${blockAmountRoot}, 1fr)`;
+			container.style.gridTemplateRows = `repeat(${blockAmountRoot}, 1fr)`;
+
+			var tic_audio = new Audio('snake-game-tic.wav');
+			tic_audio.volume = 0.2;
+			var snakey_bite_audio = new Audio('snakey-bite.wav');
+			snakey_bite_audio.volume = 0.5;
+
+			// game state
+			var mainIntervalId = '';
+			var game2dArray = Array.from({ length: blockWallAmount}, () => new Array(blockWallAmount).fill(0));
+			var playerX = parseInt(blockWallAmount / 2);
+			var playerY = parseInt(blockWallAmount / 2);
+			//		create player head
+			game2dArray[playerY][playerX] = 1;
+			// 		add a piece of body to the right
+			game2dArray[playerY][playerX + 1] = 2;
+			//		add a starting piece of food for testing
+			game2dArray[playerY][playerX - 3] = 3;
+
+			//		add 'walls' to game2dArray
+			for (let i=0; i<blockWallAmount; i++) {
+				game2dArray[i][0] = 2;
+				game2dArray[i][blockWallAmount - 1] = 2;
+
+				game2dArray[0][i] = 2;
+				game2dArray[blockWallAmount - 1][i] = 2;
+			}
+
+			var lastMovement = 'MOVE_LEFT';
+			var playerIntent = '';
+			var alive = true;
+			var isGamePaused = true;
+			var food_buffer = 0;
+			var score = 0;
+
+			// 		create dictionary for each tail block's lastMovement
+			//			-as tail grows, dict adds element
+			//			-each tic, dic has to mutate and CASCADE each elements 'lastMovement' value to the next element.
+			var tailMovementDict = {
+				0:[lastMovement,[playerY,playerX]],
+				1:['MOVE_LEFT',[playerY,playerX + 1]]
+			}
+			var playerTailY = tailMovementDict[Object.keys(tailMovementDict).length-1][1][0];
+			var playerTailX = tailMovementDict[Object.keys(tailMovementDict).length-1][1][1];
+
+			// game logic -> takes intent+state=> mutates state
+			function updatePlayerHeadPosition(game2dArray, keyCode, playerBlockY, playerBlockX) {
+				if (checkCollision(game2dArray, keyCode, playerBlockY, playerBlockX)) {
+					return false;
+				}
+
+				game2dArray[playerBlockY][playerBlockX] = 0;
+				switch (keyCode) {
+					case 'MOVE_UP':
+						game2dArray[playerBlockY - 1][playerBlockX] = 1;
+						playerY--;
+						break;
+					case 'MOVE_LEFT':
+						game2dArray[playerBlockY][playerBlockX - 1] = 1;
+						playerX--;
+						break;
+					case 'MOVE_DOWN':
+						game2dArray[playerBlockY + 1][playerBlockX] = 1;
+						playerY++;
+						break;
+					case 'MOVE_RIGHT':
+						game2dArray[playerBlockY][playerBlockX + 1] = 1;
+						playerX++;
+						break;
+				}
+				// update first element in tailMovementDict so it can cascade properly
+				tailMovementDict[0] = [keyCode, [playerY,playerX]];
+				return true;
+			}
+			function updatePlayerBodyPosition(game2dArray, tailMovementDict) {
+				let dict_len = Object.keys(tailMovementDict).length;
+				if (dict_len == 1) { return; }
+
+				for (let i=1; i<dict_len; i++) {
+					let lastBlockMovement = tailMovementDict[i][0];
+					let blockY = tailMovementDict[i][1][0];
+					let blockX = tailMovementDict[i][1][1];
+
+				    game2dArray[blockY][blockX] = 0;
+					switch (lastBlockMovement) {
+				    	case 'MOVE_UP':
+				    		game2dArray[blockY - 1][blockX] = 2;
+							tailMovementDict[i][1][0]--;
+							if (i == dict_len - 1) { playerTailY--; }
+				    		break;
+				    	case 'MOVE_LEFT':
+				    		game2dArray[blockY][blockX - 1] = 2;
+							tailMovementDict[i][1][1]--;
+							if (i == dict_len - 1) { playerTailX--; }
+				    		break;
+				    	case 'MOVE_DOWN':
+				    		game2dArray[blockY + 1][blockX] = 2;
+							tailMovementDict[i][1][0]++;
+							if (i == dict_len - 1) { playerTailY++; }
+				    		break;
+				    	case 'MOVE_RIGHT':
+				    		game2dArray[blockY][blockX + 1] = 2;
+							tailMovementDict[i][1][1]++;
+							if (i == dict_len - 1) { playerTailX++; }
+				    		break;
+				    }
+				}
+				// cascade values in tail movement dictionary to simluate slither
+				cascadeTailMovementDict(tailMovementDict);
+				if (food_buffer > 0) {
+					addToPlayerBody(game2dArray, tailMovementDict[Object.keys(tailMovementDict).length - 1][0], playerTailY, playerTailX);
+					addRandomFood(game2dArray);
+					playFoodAudio(snakey_bite_audio);
+					score++;
+					food_buffer--;
+				}
+			}
+			function cascadeTailMovementDict(tailMovementDict) {
+				// should be executed each tic, to copy each 'lastMovement' from the element ahead
+				if (Object.keys(tailMovementDict).length == 1) { return; }
+
+				for (let i=Object.keys(tailMovementDict).length - 1; i>0; i--) {
+					tailMovementDict[i][0] = tailMovementDict[i - 1][0];
+				}
+			}
+			function addRandomFood(game2dArray) {
+				let mapLength = game2dArray[0].length;
+				// make sure we get coordinates that had nothing important before (a '0')
+				do {
+				    var x = Math.round(Math.random() * (mapLength - 1));
+				    var y = Math.round(Math.random() * (mapLength - 1));
+				} while (game2dArray[y][x] != 0);
+				game2dArray[y][x] = 3;
+			}
+			// 		true = collision/invalid, false = valid
+			function checkCollision(game2dArray, keyCode, playerBlockY, playerBlockX) {
+				let next = '';
+				switch (keyCode) {
+					case 'MOVE_UP':
+						next = game2dArray[playerBlockY - 1][playerBlockX];
+						break;
+					case 'MOVE_LEFT':
+						next = game2dArray[playerBlockY][playerBlockX - 1];
+						break;
+					case 'MOVE_DOWN':
+						next = game2dArray[playerBlockY + 1][playerBlockX];
+						break;
+					case 'MOVE_RIGHT':
+						next = game2dArray[playerBlockY][playerBlockX + 1];
+						break;
+				}
+				if (typeof next === undefined || next === null) {
+					console.log('collided');
+					console.log('running into undefined or null');
+					alive = false;
+				    return true;
+			    } else if (next == 2) {
+					console.log('collided');
+					console.log('running into a wall');
+					alive = false;
+				    return true;
+			    } else if (next == 3) {
+					console.log('running into food');
+					food_buffer++;
+					return false;
+				}
+			}
+			function reverseMovementDirection(movement) {
+				let new_mov;
+				switch (movement) {
+					case 'MOVE_UP': new_mov = 'MOVE_DOWN'; break;
+					case 'MOVE_LEFT': new_mov = 'MOVE_RIGHT'; break;
+					case 'MOVE_DOWN': new_mov = 'MOVE_UP'; break;
+					case 'MOVE_RIGHT': new_mov = 'MOVE_LEFT'; break;
+				}
+				return new_mov;
+			}
+			// first add tail -> check for collsion from growth -> then move player body -> check collision from movement
+			function addToPlayerBody(game2dArray, tailLastMovement, tailBlockY, tailBlockX) {
+				if (checkCollision(game2dArray, reverseMovementDirection(tailLastMovement), tailBlockY, tailBlockX)) {
+					console.log('tail collided');
+					alive = false;
+					return;
+				}
+				switch (tailLastMovement) {
+					case 'MOVE_UP':
+						game2dArray[tailBlockY + 1][tailBlockX] = 2;
+						playerTailY++;
+						break;
+					case 'MOVE_LEFT':
+						game2dArray[tailBlockY][tailBlockX + 1] = 2;
+						playerTailX++;
+						break;
+					case 'MOVE_DOWN':
+						game2dArray[tailBlockY - 1][tailBlockX] = 2;
+						playerTailY--;
+						break;
+					case 'MOVE_RIGHT':
+						game2dArray[tailBlockY][tailBlockX - 1] = 2;
+						playerTailX--;
+						break;
+				}
+				// add new record of tail block with new tail coordinates to tailMovementDict
+				tailMovementDict[Object.keys(tailMovementDict).length] = [tailLastMovement, [playerTailY, playerTailX]];
+			}
+
+			// handle player input (read player keys and intent)
+			function getPlayerInput(key) {
+				switch (key) {
+					case "w":
+						playerIntent = "MOVE_UP";
+						break;
+					case "a":
+						playerIntent = "MOVE_LEFT";
+						break;
+					case "s":
+						playerIntent = "MOVE_DOWN";
+						break;
+					case "d":
+						playerIntent = "MOVE_RIGHT";
+						break;
+					case "p":
+						if (isGamePaused == false) {
+							pauseGame();
+						} else if (isGamePaused == true) {
+							unPauseGame();
+						}
+						break;
+				}
+				console.log(`pressed key: ${playerIntent}`);
+			}
+
+			// render / display game (read game-state and display it)
+			// generate map in page based on game2dArray
+			function generateMapScreen(game2dArray) {
+			    var mapLength = game2dArray[0].length;
+			    for (let i=0; i<mapLength; i++) {
+			    	for (let j=0; j<mapLength; j++) {
+        				let currentMapBlock = game2dArray[i][j]
+        				let block = document.createElement('div');
+
+            			block.id = `snakey-obj-id-(${i},${j})`;
+						// can't put only one 'conatiner.append()' outside if/else if to simplify because
+						// some currentMapBlock's need to be excluded (2's outside of map)
+        				if (currentMapBlock === 0) {
+			    			// display a background
+            				block.classList.add('snakey-class-block');
+            				container.append(block);
+			    		} else if (currentMapBlock === 1) {
+			    			// display player background
+			    			block.classList.add('snakey-class-snake');
+            				container.append(block);
+			    		} else if (currentMapBlock === 2 && (i!=0 && j!=0 && i!=mapLength-1 && j!=mapLength-1)) {
+							// display '2' blocks, ideally the snakey's body
+							block.classList.add('snakey-class-snake');
+            				container.append(block);
+						} else if (currentMapBlock === 3) {
+							// display food blocks
+							block.classList.add('snakey-class-food');
+            				container.append(block);
+						}
+			    	}
+			    }
+			}
+			function updateMap(game2dArray) {
+				let mapLength = game2dArray[0].length;
+				for (let i=1; i<mapLength - 1; i++) {
+					for (let j=1; j<mapLength - 1; j++) {
+						let currentMapBlock = game2dArray[i][j];
+						let currentBlock = document.getElementById(`snakey-obj-id-(${i},${j})`);
+
+						if (currentMapBlock == 0) {
+							currentBlock.classList.remove('snakey-class-snake');
+							currentBlock.classList.add('snakey-class-block');
+						} else if (currentMapBlock == 1) {
+							// classes that class 1 might 'touch' or 'go into' are the ones that need to be removed
+							currentBlock.classList.remove('snakey-class-block');
+							currentBlock.classList.remove('snakey-class-food');
+
+							currentBlock.classList.add('snakey-class-snake');
+			    		} else if (currentMapBlock == 2 && (i!=0 && j!=0 && i!=mapLength-1 && j!=mapLength-1)) {
+							// TODO: edge case -> tail grows into a food block?
+							currentBlock.classList.remove('snakey-class-block');
+							currentBlock.classList.add('snakey-class-snake');
+						} else if (currentMapBlock == 3) {
+							currentBlock.classList.remove('snakey-class-block');
+							currentBlock.classList.add('snakey-class-food');
+						}
+					}
+				}
+			}
+			function deletePrevMap() {
+				container.childNodes.forEach((element) => { element.remove() });
+			}
+			function diedScreen() {
+				alert('you died');
+				// reset game;
+			}
+            function isAudioPlaying(audioEl) {
+            	return audioEl.currentTime > 0 && !audioEl.paused && !audioEl.ended && audioEl.readyState > 2;
+            }
+			function playTic(audio) {
+				if (isAudioPlaying(audio)) {
+					audio.currentTime = 0;
+				}
+				audio.play();
+			}
+			function playFoodAudio(snakey_bite_audio) {
+				if (isAudioPlaying(snakey_bite_audio)) {
+					snakey_bite_audio.currentTime = 0;
+				}
+				snakey_bite_audio.play();
+			}
+			function updateScreenScore(score) {
+				score_element.innerText = `score: ${String(score)}`;
+			}
+			function pauseGame() {
+				isGamePaused = true;
+				container.classList.toggle('snakey-container-paused');
+				instructions_container.style.visibility = 'visible';
+
+				clearInterval(mainIntervalId);
+				console.log('game is paused');
+			}
+			function unPauseGame() {
+				isGamePaused = false;
+				container.classList.toggle('snakey-container-paused');
+				instructions_container.style.visibility = 'hidden';
+
+				startMainGameLoop();
+				console.log('game is resumed');
+			}
+
+			// main game loop
+			//		generate map
+			generateMapScreen(game2dArray);
+			//		add event listener for keys
+			document.addEventListener(('keydown'), function(event){
+				getPlayerInput(event.key);
+			});
+
+			function startMainGameLoop() {
+			    mainIntervalId = setInterval(() => {
+			    	if (!alive) { clearInterval(mainIntervalId); diedScreen(); }
+					// get lastMovement based on playerIntent
+			    	lastMovement = playerIntent != '' ? playerIntent : lastMovement;
+
+
+					// move snake head based on lastMovement
+			    	updatePlayerHeadPosition(game2dArray, lastMovement, playerY, playerX);
+
+					// move each block in snake body, based on records in tailMovementDict
+					updatePlayerBodyPosition(game2dArray, tailMovementDict);
+					console.log(`${tailMovementDict}`);
+
+					// display changes in map on sceen based on new game2dArrya, using css classes
+			    	updateMap(game2dArray);
+
+					// play sound
+					playTic(tic_audio);
+
+					// update score
+					updateScreenScore(score);
+			    }, 400);
+				console.log(`mainIntervalId = ${mainIntervalId}`);
+			}
+
+		</script>
+	</body>
+</html>

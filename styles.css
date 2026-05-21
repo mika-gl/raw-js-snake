@@ -1,0 +1,47 @@
+* {
+	overflow: unset;
+}
+body {
+	padding-bottom: 10vh;
+}
+main h1 {
+	text-align: center;
+	font-size: 2rem;
+}
+main p {
+	text-align: center;
+	font-size: 1.5rem;
+}
+nav {
+	font-size: 1.5rem;
+}
+
+#hobbies-list {
+	width: 33vw;
+	margin: auto;
+}
+#presentation-img-container {
+	width: 20vw;
+	height: 20vw;
+	margin: auto;
+	padding: 0;
+}
+#presentation-img-container img {
+	width: 20vw;
+	height: 20vw;
+}
+
+@media screen and (max-width: 600px) {
+	#presentation-img-container {
+		width: 40vw;
+		height: 40vw;
+	}
+	#presentation-img-container img {
+		width: 40vw;
+		height: 40vw;
+	}
+
+	#hobbies-list {
+		width: unset;
+	}
+}

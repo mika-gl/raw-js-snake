@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+
+<html lang="en">
+    <head>
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
+        <link href="styles.css" rel="stylesheet">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>My Homepage</title>
+    </head>
+    <body>
+        <nav class="navbar navbar-expand-lg bg-body-tertiary">
+          <div class="container-fluid">
+            <a class="navbar-brand" id="current-page">UUIDotd</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+              <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+              <ul class="navbar-nav">
+                <li class="nav-item mx-2">
+                  <a class="nav-link" href="index.html">home</a>
+                </li>
+                <li class="nav-item mx-2">
+                  <a class="nav-link" href="snakey.html">snakey</a>
+                </li>
+                <li class="nav-item mx-2">
+                  <a class="nav-link" href="uuidotd.html">UUID of the day</a>
+                </li>
+                <li class="nav-item mx-2">
+                  <a class="nav-link" href="contact.html" >contact</a>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </nav>
+
+		<main>
+			<h1 class="my-3 py-2">UUID of the day</h1>
+			<blockquote>
+                <p id="uuid_container">
+                </p>
+            </blockquote>
+			<script>
+
+				// get current day of the week
+				const current_date = new Date();
+				const uuid_container = document.getElementById('uuid_container');
+
+				function get_day_from_cookie(cookies) {
+				    for (const cookie of cookies.split(';')) {
+				    	if (cookie.match(/day=[0-7]/)) {
+				    		return cookie.match(/day=(.)/)[1];
+				    	}
+				    }
+					return null;
+				}
+				function get_uuid_from_cookie(cookies) {
+					for (const cookie of cookies.split(';')) {
+						if (cookie.match(/uuid=.*/)) {
+							return cookie.match(/uuid=(.*)/)[1];
+						}
+					}
+					return null;
+				}
+				function load_uuid_dom(uuid_string, dom_element) {
+					dom_element.innerText = uuid_string;
+				}
+				var current_day = current_date.getDay();
+				var cookie_day = get_day_from_cookie(document.cookie);
+				var cookie_uuid = get_uuid_from_cookie(document.cookie);
+
+				if (cookie_day != null && cookie_day == current_day && cookie_uuid != null) {
+					// use data from cookies
+				    load_uuid_dom(cookie_uuid, uuid_container);
+				} else {
+					// make new request and set new cookies
+					get_new_uuid().then((new_uuid) => {
+						set_new_cookies(new_uuid);
+				    	load_uuid_dom(new_uuid, uuid_container);
+					});
+				}
+
+				function set_new_cookies(uuid) {
+				    document.cookie = `day=${current_date.getDay()};`;
+					document.cookie = `uuid=${uuid};`;
+				}
+				async function get_new_uuid() {
+				    try {
+				    	var response = await fetch('https://www.uuidtools.com/api/generate/v1');
+						if (!response.ok) {
+							console.error('response from API not 200 OK');
+						}
+				    } catch (error) {
+				    	console.error(`fetch request failed: ${error}`);
+						return;
+				    }
+					const parsed_resp = await response.json();
+					return parsed_resp;
+				}
+			</script>
+		</main>
+	</body>
+</html>
